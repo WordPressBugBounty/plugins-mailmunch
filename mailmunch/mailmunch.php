@@ -16,7 +16,7 @@
  * Plugin Name:       MailMunch - Grow Your Email List
  * Plugin URI:        http://www.mailmunch.com
  * Description:       The best free plugin to get more email subscribers. Beautiful signup forms and landing pages that integrate with MailChimp, Constant Contact, AWeber, Campaign Monitor and more.
- * Version:           3.3.3
+ * Version:           3.4.0
  * Author:            MailMunch
  * Author URI:        http://www.mailmunch.com
  * License:           GPL-2.0+
@@ -28,6 +28,26 @@
 // If this file is called directly, abort.
 if ( ! defined( 'WPINC' ) ) {
   die;
+}
+
+/**
+ * All brands share the same PHP class names, so only one can run on a site. Without
+ * this check, a second brand takes the whole site down with a fatal error.
+ */
+if ( class_exists( 'Mailmunch', false ) ) {
+  $mailmunch_conflict_message = sprintf(
+    '%s can\'t run while %s is active. Deactivate %s first.',
+    'MailMunch',
+    MAILMUNCH_PLUGIN_SHORT_NAME,
+    MAILMUNCH_PLUGIN_SHORT_NAME
+  );
+  register_activation_hook( __FILE__, function () use ( $mailmunch_conflict_message ) {
+    wp_die( esc_html( $mailmunch_conflict_message ), '', array( 'back_link' => true ) );
+  } );
+  add_action( 'admin_notices', function () use ( $mailmunch_conflict_message ) {
+    echo '<div class="notice notice-error"><p>' . esc_html( $mailmunch_conflict_message ) . '</p></div>';
+  } );
+  return;
 }
 
 /**

@@ -4,10 +4,11 @@
     protected $headers = array('Accept' => 'application/json');
     protected $requestType = 'get';
     protected $mailmunch_prefix;
-    protected $referral = 'mailmunch-wordpress-plugin';
+    protected $referral;
 
     function __construct() {
       $this->mailmunch_prefix = MAILMUNCH_PREFIX.'_';
+      $this->referral = defined( 'MAILMUNCH_REFERRAL' ) ? MAILMUNCH_REFERRAL : 'mailmunch-wordpress-plugin';
       $this->ensureUser();
       $this->findOrCreateSite();
     }
@@ -17,7 +18,7 @@
       if (empty($userToken)) {
         $userToken = $this->generateUserToken();
         if( is_wp_error( $userToken ) ) {
-          return new WP_Error( 'broke', "Unable to connect to MailMunch. Please try again later." );
+          return new WP_Error( 'broke', sprintf( 'Unable to connect to %s. Please try again later.', MAILMUNCH_PLUGIN_SHORT_NAME ) );
         }
         
         $this->setUserToken($userToken);
@@ -242,12 +243,14 @@
 
     function createGuestUser() {
       $this->requestType = 'post';
+      $partner_slug = defined( 'MAILMUNCH_PARTNER_SLUG' ) ? MAILMUNCH_PARTNER_SLUG : MAILMUNCH_PREFIX;
       return $this->ping('/users', array(
         'user' => array(
-          'email' => 'guest_' . uniqid() . '@mailmunch.com',
+          'email' => 'guest_' . uniqid() . '@' . ( defined( 'MAILMUNCH_GUEST_EMAIL_DOMAIN' ) ? MAILMUNCH_GUEST_EMAIL_DOMAIN : 'mailmunch.com' ),
           'password' => uniqid(),
           'guest_user' => true,
           'referral' => $this->referral,
+          'partner' => $partner_slug,
           )
       ));
     }
@@ -256,7 +259,7 @@
       if (empty($siteId)) { $siteId = $this->getSiteId(); }
 
       $this->requestType = 'get';
-      $request = $this->ping('/sites/'.$siteId.'/widgets/wordpress?plugin=mailmunch');
+      $request = $this->ping('/sites/'.$siteId.'/widgets/wordpress?plugin=' . rawurlencode( MAILMUNCH_PREFIX ));
       if( is_wp_error( $request ) ) {
         return $request->get_error_message();
       }
@@ -269,7 +272,7 @@
       if (empty($siteId)) { $siteId = $this->getSiteId(); }
 
       $this->requestType = 'get';
-      $request = $this->ping('/sites/'.$siteId.'/autoresponders/wordpress?plugin=mailmunch');
+      $request = $this->ping('/sites/'.$siteId.'/autoresponders/wordpress?plugin=' . rawurlencode( MAILMUNCH_PREFIX ));
       if( is_wp_error( $request ) ) {
         return $request->get_error_message();
       }

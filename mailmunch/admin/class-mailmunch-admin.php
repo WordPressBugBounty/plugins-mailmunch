@@ -206,7 +206,7 @@ class Mailmunch_Admin {
 	 */
 	public function menu() {
 		add_options_page( $this->integration_name, $this->integration_name, 'manage_options', MAILMUNCH_SLUG, array($this, 'get_dashboard_html'));
-		add_menu_page( $this->integration_name, $this->integration_name, 'manage_options', MAILMUNCH_SLUG, array($this, 'get_dashboard_html'), plugins_url( 'img/icon.png', __FILE__ ), 105.786);
+		add_menu_page( $this->integration_name, $this->integration_name, 'manage_options', MAILMUNCH_SLUG, array($this, 'get_dashboard_html'), plugins_url( 'img/icon.png', __FILE__ ), MAILMUNCH_MENU_POSITION);
 
 		add_submenu_page( MAILMUNCH_SLUG, $this->integration_name, 'Forms', 'manage_options', MAILMUNCH_SLUG, array($this, 'get_dashboard_html') );
 		
@@ -254,7 +254,9 @@ class Mailmunch_Admin {
 		$past_date = strtotime( '-14 days' );
 		$activation_date = get_option( MAILMUNCH_PREFIX. '_activation_date' );
 		$notice_dismissed = get_option( MAILMUNCH_PREFIX. '_dismiss_review_notice' );
-		if ($notice_dismissed == 'true') {
+		if ( ! MAILMUNCH_ON_WORDPRESS_ORG ) {
+			$show_notice = false;
+		} elseif ($notice_dismissed == 'true') {
 			$show_notice = false;
 		} elseif (!in_array(get_current_screen()->base , array( 'dashboard' , 'post' , 'edit' )) && strpos(get_current_screen()->base , MAILMUNCH_SLUG) == false) {
 			$show_notice = false;
@@ -347,9 +349,9 @@ class Mailmunch_Admin {
 		}
 
 		if ( ! isset( $_REQUEST['_wpnonce'] )
-			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ), 'mailmunch_sign_out' )
+			|| ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_REQUEST['_wpnonce'] ) ), MAILMUNCH_PREFIX . '_sign_out' )
 			|| ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Permission denied.', 'mailmunch' ), 403 );
+			wp_die( esc_html__( 'Permission denied.', MAILMUNCH_TEXT_DOMAIN ), 403 );
 		}
 
 		$this->initiate_api();
@@ -376,7 +378,7 @@ class Mailmunch_Admin {
 	 * @since    3.0.0
 	 */
 	public function dashboard_setup() {
-		add_meta_box( 'mailmunch_dashboard_widget', 'MailMunch', array($this , 'dashboard_widget'), 'dashboard', 'normal', 'high');
+		add_meta_box( MAILMUNCH_PREFIX . '_dashboard_widget', MAILMUNCH_PLUGIN_SHORT_NAME, array($this , 'dashboard_widget'), 'dashboard', 'normal', 'high');
 	}
 	
 	/**
@@ -388,7 +390,7 @@ class Mailmunch_Admin {
 		$landingPagesEnabled = get_option(MAILMUNCH_PREFIX. '_landing_pages_enabled');
 		$html = '<div class="mailmunch-dash-widget">';
 		$html .= '<div class="mailmunch-dash-widget-inner">';
-		$html .= '<p>Welcome to MailMunch! The #1 plugin to grow your email list.</p>';
+		$html .= '<p>Welcome to ' . esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ) . '! The #1 plugin to grow your email list.</p>';
 		$html .= '<div>';
 		$html .= '<a class="mailmunch-dash-option" href="'. admin_url('admin.php?page='.MAILMUNCH_SLUG) .'"><span class="dashicons dashicons-editor-table"></span><span class="mailmunch-dash-text">Forms & Popups</span></a>';
 		if (empty($landingPagesEnabled) || $landingPagesEnabled == 'yes') {

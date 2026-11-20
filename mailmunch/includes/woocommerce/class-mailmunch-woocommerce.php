@@ -1,8 +1,19 @@
 <?php
 
 class Mailmunch_Woocommerce {
-  const CONSENT_META = '_mailmunch_marketing_consent';
   const CONSENT_PLACEMENT_DEFAULT = 'woocommerce_review_order_before_submit';
+
+  /** @return string User/order meta key for marketing consent (brand-prefixed). */
+  protected function consent_meta_key() {
+    return '_' . MAILMUNCH_PREFIX . '_marketing_consent';
+  }
+
+  // When the shopper last gave that answer on a form or at checkout (ISO 8601, UTC). MailMunch only lets a
+  // recent "yes" re-subscribe someone who unsubscribed (MM-3600).
+  /** @return string User/order meta key for when marketing consent was given (brand-prefixed). */
+  protected function consent_at_meta_key() {
+    return '_' . MAILMUNCH_PREFIX . '_marketing_consent_at';
+  }
 
   protected $api;
   protected $plugin_name;
@@ -52,9 +63,9 @@ class Mailmunch_Woocommerce {
   public function register_hooks( $loader ) {
     $loader->add_action( 'admin_menu', $this, 'add_menu' );
     $loader->add_action( 'admin_enqueue_scripts', $this, 'enqueue_scripts' );
-    $loader->add_action( 'wp_ajax_mailmunch_woo_connect', $this, 'ajax_connect' );
-    $loader->add_action( 'wp_ajax_mailmunch_woo_disconnect', $this, 'ajax_disconnect' );
-    $loader->add_action( 'wp_ajax_mailmunch_woo_repair_webhooks', $this, 'ajax_repair_webhooks' );
+    $loader->add_action( 'wp_ajax_' . MAILMUNCH_PREFIX . '_woo_connect', $this, 'ajax_connect' );
+    $loader->add_action( 'wp_ajax_' . MAILMUNCH_PREFIX . '_woo_disconnect', $this, 'ajax_disconnect' );
+    $loader->add_action( 'wp_ajax_' . MAILMUNCH_PREFIX . '_woo_repair_webhooks', $this, 'ajax_repair_webhooks' );
     $loader->add_action( 'woocommerce_created_customer', $this, 'save_user_consent', 5, 1 );
     $loader->add_action( 'set_user_role', $this, 'save_user_consent_on_role', 5, 3 );
     $loader->add_action( 'user_register', $this, 'save_user_consent', 5, 1 );
@@ -85,8 +96,8 @@ class Mailmunch_Woocommerce {
     add_filter( 'woocommerce_webhook_deliver_async', array( $this, 'filter_webhook_deliver_async' ), 10, 3 );
 
     // MM → WP inbound sync: admin-ajax for local/dev (plain permalinks / Docker); REST for production.
-    add_action( 'wp_ajax_nopriv_mailmunch_woo_sync_customer', array( $this, 'ajax_sync_customer' ) );
-    add_action( 'wp_ajax_mailmunch_woo_sync_customer', array( $this, 'ajax_sync_customer' ) );
+    add_action( 'wp_ajax_nopriv_' . MAILMUNCH_PREFIX . '_woo_sync_customer', array( $this, 'ajax_sync_customer' ) );
+    add_action( 'wp_ajax_' . MAILMUNCH_PREFIX . '_woo_sync_customer', array( $this, 'ajax_sync_customer' ) );
   }
 
   /**
@@ -94,7 +105,7 @@ class Mailmunch_Woocommerce {
    */
   protected function is_local_mailmunch() {
     $host = wp_parse_url( MAILMUNCH_URL, PHP_URL_HOST );
-    return in_array( strtolower( (string) $host ), array( 'local.mailmunch.co', 'localhost', '127.0.0.1' ), true );
+    return in_array( strtolower( (string) $host ), mailmunch_brand_local_hosts(), true );
   }
 
   /**
@@ -117,7 +128,7 @@ class Mailmunch_Woocommerce {
   }
 
   public function enqueue_scripts( $hook ) {
-    if ( $hook === 'mailmunch_page_mailmunch-woocommerce' ) {
+    if ( $hook === sanitize_title( MAILMUNCH_PLUGIN_SHORT_NAME ) . '_page_' . MAILMUNCH_SLUG . '-woocommerce' ) {
       wp_enqueue_script( 'jquery' );
     }
   }
@@ -128,11 +139,11 @@ class Mailmunch_Woocommerce {
     }
 
     add_submenu_page(
-      'mailmunch',
+      MAILMUNCH_SLUG,
       'WooCommerce Sync',
       'WooCommerce Sync',
       'manage_options',
-      'mailmunch-woocommerce',
+      MAILMUNCH_SLUG . '-woocommerce',
       array( $this, 'render_page' )
     );
   }
@@ -151,10 +162,10 @@ class Mailmunch_Woocommerce {
       }
     }
     $ajax_url = admin_url( 'admin-ajax.php' );
-    $nonce = wp_create_nonce( 'mailmunch_woo_sync' );
+    $nonce = wp_create_nonce( MAILMUNCH_PREFIX . '_woo_sync' );
     ?>
     <div class="wrap">
-      <h1>MailMunch WooCommerce Sync</h1>
+      <h1><?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> WooCommerce Sync</h1>
       <p id="mailmunch-woo-message" class="notice" style="display:none;"></p>
       <?php if ( $connected ) : ?>
         <p><strong>Status:</strong> Connected</p>
@@ -172,13 +183,13 @@ class Mailmunch_Woocommerce {
         </p>
         <?php if ( count( $webhook_ids ) !== $expected_webhooks ) : ?>
           <p class="notice notice-warning" style="padding:8px 12px;">
-            Some webhooks are missing, so store changes may not reach MailMunch.
+            Some webhooks are missing, so store changes may not reach <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?>.
             <button type="button" class="button button-secondary" id="mailmunch-woo-repair">Repair webhooks</button>
           </p>
         <?php endif; ?>
         <button type="button" class="button button-secondary" id="mailmunch-woo-disconnect">Disconnect</button>
       <?php else : ?>
-        <p>Connect your WooCommerce store to sync customers with MailMunch.</p>
+        <p>Connect your WooCommerce store to sync customers with <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?>.</p>
         <button type="button" class="button button-primary" id="mailmunch-woo-connect">Connect Store</button>
       <?php endif; ?>
 
@@ -206,7 +217,7 @@ class Mailmunch_Woocommerce {
             .text((response && response.data) ? response.data : 'Connection failed.').show();
           $button.prop('disabled', false).text(originalText);
         }).fail(function(xhr) {
-          var errorMessage = 'Could not connect. Check that MailMunch API is running at <?php echo esc_js( MAILMUNCH_URL ); ?>.';
+          var errorMessage = 'Could not connect. Check that <?php echo esc_js( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> API is running at <?php echo esc_js( MAILMUNCH_URL ); ?>.';
           if (xhr.responseJSON && xhr.responseJSON.data) {
             errorMessage = xhr.responseJSON.data;
           }
@@ -216,13 +227,13 @@ class Mailmunch_Woocommerce {
         });
       }
       $('#mailmunch-woo-connect').on('click', function() {
-        post('mailmunch_woo_connect', $(this), 'Connecting...');
+        post(<?php echo wp_json_encode( MAILMUNCH_PREFIX . '_woo_connect' ); ?>, $(this), 'Connecting...');
       });
       $('#mailmunch-woo-disconnect').on('click', function() {
-        post('mailmunch_woo_disconnect', $(this), 'Disconnecting...');
+        post(<?php echo wp_json_encode( MAILMUNCH_PREFIX . '_woo_disconnect' ); ?>, $(this), 'Disconnecting...');
       });
       $('#mailmunch-woo-repair').on('click', function() {
-        post('mailmunch_woo_repair_webhooks', $(this), 'Repairing...');
+        post(<?php echo wp_json_encode( MAILMUNCH_PREFIX . '_woo_repair_webhooks' ); ?>, $(this), 'Repairing...');
       });
     });
     </script>
@@ -233,7 +244,7 @@ class Mailmunch_Woocommerce {
    * Shared nonce + capability gate for the settings-page ajax actions.
    */
   protected function authorize_admin_ajax_request() {
-    if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ) ), 'mailmunch_woo_sync' ) ) {
+    if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ) ), MAILMUNCH_PREFIX . '_woo_sync' ) ) {
       wp_send_json_error( 'Invalid security token. Refresh the page and try again.' );
     }
     if ( ! current_user_can( 'manage_options' ) ) {
@@ -311,13 +322,13 @@ class Mailmunch_Woocommerce {
    */
   protected function consent_placement_hooks() {
     return array(
-      'woocommerce_review_order_before_submit' => __( 'Before Complete Order button', 'mailmunch' ),
-      'woocommerce_review_order_after_submit' => __( 'After Complete Order button', 'mailmunch' ),
-      'woocommerce_after_checkout_billing_form' => __( 'After billing details', 'mailmunch' ),
-      'woocommerce_after_checkout_shipping_form' => __( 'After shipping details', 'mailmunch' ),
-      'woocommerce_after_order_notes' => __( 'After order notes', 'mailmunch' ),
-      'woocommerce_checkout_before_terms_and_conditions' => __( 'Before terms and conditions', 'mailmunch' ),
-      'woocommerce_checkout_after_terms_and_conditions' => __( 'After terms and conditions', 'mailmunch' ),
+      'woocommerce_review_order_before_submit' => __( 'Before Complete Order button', MAILMUNCH_TEXT_DOMAIN ),
+      'woocommerce_review_order_after_submit' => __( 'After Complete Order button', MAILMUNCH_TEXT_DOMAIN ),
+      'woocommerce_after_checkout_billing_form' => __( 'After billing details', MAILMUNCH_TEXT_DOMAIN ),
+      'woocommerce_after_checkout_shipping_form' => __( 'After shipping details', MAILMUNCH_TEXT_DOMAIN ),
+      'woocommerce_after_order_notes' => __( 'After order notes', MAILMUNCH_TEXT_DOMAIN ),
+      'woocommerce_checkout_before_terms_and_conditions' => __( 'Before terms and conditions', MAILMUNCH_TEXT_DOMAIN ),
+      'woocommerce_checkout_after_terms_and_conditions' => __( 'After terms and conditions', MAILMUNCH_TEXT_DOMAIN ),
     );
   }
 
@@ -327,6 +338,15 @@ class Mailmunch_Woocommerce {
       return self::CONSENT_PLACEMENT_DEFAULT;
     }
     return $placement;
+  }
+
+  protected function consent_label() {
+    $label = get_option( $this->prefix . 'woo_consent_label', '' );
+    return $label !== '' ? $label : $this->default_consent_label();
+  }
+
+  protected function default_consent_label() {
+    return __( 'Subscribe to our marketing emails', MAILMUNCH_TEXT_DOMAIN );
   }
 
   protected function show_consent_on_registration() {
@@ -343,7 +363,7 @@ class Mailmunch_Woocommerce {
    */
   protected function consent_checkbox_should_be_checked() {
     if ( is_user_logged_in() ) {
-      $meta = get_user_meta( get_current_user_id(), self::CONSENT_META, true );
+      $meta = get_user_meta( get_current_user_id(), $this->consent_meta_key(), true );
       if ( $meta === 'yes' || $meta === 'no' ) {
         return $meta === 'yes';
       }
@@ -357,8 +377,8 @@ class Mailmunch_Woocommerce {
    * @return bool True when a valid settings POST was saved.
    */
   protected function save_consent_settings() {
-    if ( ! isset( $_POST['mailmunch_woo_consent_nonce'] )
-      || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['mailmunch_woo_consent_nonce'] ) ), 'mailmunch_woo_consent_settings' )
+    if ( ! isset( $_POST[ MAILMUNCH_PREFIX . '_woo_consent_nonce' ] )
+      || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ MAILMUNCH_PREFIX . '_woo_consent_nonce' ] ) ), MAILMUNCH_PREFIX . '_woo_consent_settings' )
       || ! current_user_can( 'manage_options' ) ) {
       return false;
     }
@@ -368,6 +388,9 @@ class Mailmunch_Woocommerce {
       $placement = self::CONSENT_PLACEMENT_DEFAULT;
     }
     update_option( $this->prefix . 'woo_consent_placement', $placement );
+
+    $label = isset( $_POST['woo_consent_label'] ) ? sanitize_text_field( wp_unslash( $_POST['woo_consent_label'] ) ) : '';
+    update_option( $this->prefix . 'woo_consent_label', $label );
 
     $show_on_registration = ( isset( $_POST['woo_consent_show_on_registration'] ) && sanitize_text_field( wp_unslash( $_POST['woo_consent_show_on_registration'] ) ) === 'yes' ) ? 'yes' : 'no';
     update_option( $this->prefix . 'woo_consent_show_on_registration', $show_on_registration );
@@ -384,16 +407,24 @@ class Mailmunch_Woocommerce {
     $default_checked = $this->consent_default_checked() ? 'yes' : 'no';
     ?>
       <?php if ( $saved ) : ?>
-        <div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Marketing consent settings saved.', 'mailmunch' ); ?></p></div>
+        <div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Marketing consent settings saved.', MAILMUNCH_TEXT_DOMAIN ); ?></p></div>
       <?php endif; ?>
-      <h2><?php esc_html_e( 'Marketing consent', 'mailmunch' ); ?></h2>
-      <p><?php esc_html_e( 'These options apply to the classic WooCommerce checkout. The Checkout block does not support custom checkbox placement.', 'mailmunch' ); ?></p>
+      <h2><?php esc_html_e( 'Marketing consent', MAILMUNCH_TEXT_DOMAIN ); ?></h2>
+      <p><?php esc_html_e( 'These options apply to the classic WooCommerce checkout. The Checkout block does not support custom checkbox placement.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
       <form method="post">
-        <?php wp_nonce_field( 'mailmunch_woo_consent_settings', 'mailmunch_woo_consent_nonce' ); ?>
+        <?php wp_nonce_field( MAILMUNCH_PREFIX . '_woo_consent_settings', MAILMUNCH_PREFIX . '_woo_consent_nonce' ); ?>
         <table class="form-table" role="presentation">
           <tr>
             <th scope="row">
-              <label for="woo_consent_placement"><?php esc_html_e( 'Checkout placement', 'mailmunch' ); ?></label>
+              <label for="woo_consent_label"><?php esc_html_e( 'Checkbox label', MAILMUNCH_TEXT_DOMAIN ); ?></label>
+            </th>
+            <td>
+              <input type="text" class="regular-text" name="woo_consent_label" id="woo_consent_label" value="<?php echo esc_attr( get_option( $this->prefix . 'woo_consent_label', '' ) ); ?>" placeholder="<?php echo esc_attr( $this->default_consent_label() ); ?>" />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label for="woo_consent_placement"><?php esc_html_e( 'Checkout placement', MAILMUNCH_TEXT_DOMAIN ); ?></label>
             </th>
             <td>
               <select name="woo_consent_placement" id="woo_consent_placement">
@@ -405,28 +436,28 @@ class Mailmunch_Woocommerce {
           </tr>
           <tr>
             <th scope="row">
-              <label for="woo_consent_show_on_registration"><?php esc_html_e( 'Show on registration form', 'mailmunch' ); ?></label>
+              <label for="woo_consent_show_on_registration"><?php esc_html_e( 'Show on registration form', MAILMUNCH_TEXT_DOMAIN ); ?></label>
             </th>
             <td>
               <select name="woo_consent_show_on_registration" id="woo_consent_show_on_registration">
-                <option value="yes" <?php selected( $show_on_registration, 'yes' ); ?>><?php esc_html_e( 'Yes', 'mailmunch' ); ?></option>
-                <option value="no" <?php selected( $show_on_registration, 'no' ); ?>><?php esc_html_e( 'No', 'mailmunch' ); ?></option>
+                <option value="yes" <?php selected( $show_on_registration, 'yes' ); ?>><?php esc_html_e( 'Yes', MAILMUNCH_TEXT_DOMAIN ); ?></option>
+                <option value="no" <?php selected( $show_on_registration, 'no' ); ?>><?php esc_html_e( 'No', MAILMUNCH_TEXT_DOMAIN ); ?></option>
               </select>
             </td>
           </tr>
           <tr>
             <th scope="row">
-              <label for="woo_consent_default_checked"><?php esc_html_e( 'Default checkbox state', 'mailmunch' ); ?></label>
+              <label for="woo_consent_default_checked"><?php esc_html_e( 'Default checkbox state', MAILMUNCH_TEXT_DOMAIN ); ?></label>
             </th>
             <td>
               <select name="woo_consent_default_checked" id="woo_consent_default_checked">
-                <option value="no" <?php selected( $default_checked, 'no' ); ?>><?php esc_html_e( 'Unchecked', 'mailmunch' ); ?></option>
-                <option value="yes" <?php selected( $default_checked, 'yes' ); ?>><?php esc_html_e( 'Checked', 'mailmunch' ); ?></option>
+                <option value="no" <?php selected( $default_checked, 'no' ); ?>><?php esc_html_e( 'Unchecked', MAILMUNCH_TEXT_DOMAIN ); ?></option>
+                <option value="yes" <?php selected( $default_checked, 'yes' ); ?>><?php esc_html_e( 'Checked', MAILMUNCH_TEXT_DOMAIN ); ?></option>
               </select>
             </td>
           </tr>
         </table>
-        <?php submit_button( __( 'Save consent settings', 'mailmunch' ) ); ?>
+        <?php submit_button( __( 'Save consent settings', MAILMUNCH_TEXT_DOMAIN ) ); ?>
       </form>
     <?php
   }
@@ -437,10 +468,11 @@ class Mailmunch_Woocommerce {
     $checked = $this->consent_checkbox_should_be_checked();
     ?>
     <p class="form-row mailmunch-marketing-consent">
-      <input type="hidden" name="mailmunch_marketing_consent_present" value="1" />
+      <input type="hidden" name="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent_present" value="1" />
+      <input type="hidden" name="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent_was" value="<?php echo $checked ? 'yes' : 'no'; ?>" />
       <label class="woocommerce-form__label woocommerce-form__label-for-checkbox checkbox">
-        <input type="checkbox" class="woocommerce-form__input woocommerce-form__input-checkbox input-checkbox" name="mailmunch_marketing_consent" value="1" <?php checked( $checked ); ?> />
-        <span><?php esc_html_e( 'Subscribe to MailMunch marketing emails', 'mailmunch' ); ?></span>
+        <input type="checkbox" class="woocommerce-form__input woocommerce-form__input-checkbox input-checkbox" name="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent" value="1" <?php checked( $checked ); ?> />
+        <span><?php echo esc_html( $this->consent_label() ); ?></span>
       </label>
     </p>
     <?php
@@ -457,20 +489,21 @@ class Mailmunch_Woocommerce {
     if ( ! $user || empty( $user->ID ) ) {
       return;
     }
-    $checked = get_user_meta( $user->ID, self::CONSENT_META, true ) === 'yes';
+    $checked = get_user_meta( $user->ID, $this->consent_meta_key(), true ) === 'yes';
     $this->output_admin_user_consent_fields( $checked );
   }
 
   protected function output_admin_user_consent_fields( $checked ) {
     ?>
-    <h2><?php esc_html_e( 'MailMunch', 'mailmunch' ); ?></h2>
+    <h2><?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?></h2>
     <table class="form-table" role="presentation">
       <tr>
-        <th scope="row"><?php esc_html_e( 'Marketing', 'mailmunch' ); ?></th>
+        <th scope="row"><?php esc_html_e( 'Marketing', MAILMUNCH_TEXT_DOMAIN ); ?></th>
         <td>
-          <input type="hidden" name="mailmunch_marketing_consent_present" value="1" />
-          <input type="checkbox" name="mailmunch_marketing_consent" id="mailmunch_marketing_consent" value="1" <?php checked( $checked ); ?> />
-          <label for="mailmunch_marketing_consent"><?php esc_html_e( 'Subscribe to marketing emails', 'mailmunch' ); ?></label>
+          <input type="hidden" name="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent_present" value="1" />
+          <input type="hidden" name="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent_was" value="<?php echo $checked ? 'yes' : 'no'; ?>" />
+          <input type="checkbox" name="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent" id="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent" value="1" <?php checked( $checked ); ?> />
+          <label for="<?php echo esc_attr( MAILMUNCH_PREFIX ); ?>_marketing_consent"><?php esc_html_e( 'Subscribe to marketing emails', MAILMUNCH_TEXT_DOMAIN ); ?></label>
         </td>
       </tr>
     </table>
@@ -484,10 +517,34 @@ class Mailmunch_Woocommerce {
   }
 
   public function save_user_consent( $user_id ) {
-    if ( ! $this->consent_field_was_posted() ) {
+    $decision = $this->posted_consent_decision();
+    if ( null === $decision ) {
       return;
     }
-    update_user_meta( $user_id, self::CONSENT_META, $this->posted_marketing_consent() ? 'yes' : 'no' );
+    update_user_meta( $user_id, $this->consent_meta_key(), $decision );
+    update_user_meta( $user_id, $this->consent_at_meta_key(), gmdate( 'c' ) );
+  }
+  /**
+   * The account-level answer a form submission gives, or null when it gives none.
+   *
+   * 'yes' when the box was ticked. 'no' only when the box was shown ticked and the shopper
+   * unticked it (an explicit opt-out). Leaving an unticked box unticked is not a decision,
+   * so it never overwrites the stored answer: someone who subscribed through a MailMunch
+   * form and checks out without ticking stays subscribed (MM-3600).
+   */
+  protected function posted_consent_decision() {
+    if ( ! $this->consent_field_was_posted() ) {
+      return null;
+    }
+    if ( $this->posted_marketing_consent() ) {
+      return 'yes';
+    }
+    return $this->posted_consent_was_ticked() ? 'no' : null;
+  }
+
+  protected function posted_consent_was_ticked() {
+    return isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent_was' ] )
+      && sanitize_text_field( wp_unslash( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent_was' ] ) ) === 'yes';
   }
 
   public function save_checkout_consent( $order_id, $data ) {
@@ -506,19 +563,67 @@ class Mailmunch_Woocommerce {
     // the customer was actually shown the field.
     if ( ! $this->consent_field_was_posted() ) {
       // Carry the account-level answer onto the order for reporting, but change nothing.
-      if ( $user_id > 0 && ! $order->meta_exists( self::CONSENT_META ) ) {
-        $order->update_meta_data( self::CONSENT_META, $this->stored_marketing_consent( $user_id ) ? 'yes' : 'no' );
+      if ( $user_id > 0 && ! $order->meta_exists( $this->consent_meta_key() ) ) {
+        $order->update_meta_data( $this->consent_meta_key(), $this->stored_marketing_consent( $user_id ) ? 'yes' : 'no' );
         $order->save();
       }
       return;
     }
 
     $consent = $this->posted_marketing_consent() ? 'yes' : 'no';
-    $order->update_meta_data( self::CONSENT_META, $consent );
+    $order->update_meta_data( $this->consent_meta_key(), $consent );
+    // Only a box actually shown and answered at this checkout gets a time; an answer copied from the account doesn't.
+    $order->update_meta_data( $this->consent_at_meta_key(), gmdate( 'c' ) );
     $order->save();
-    if ( $user_id > 0 ) {
-      update_user_meta( $user_id, self::CONSENT_META, $consent );
+    $decision = $this->posted_consent_decision();
+    if ( $user_id > 0 && null !== $decision ) {
+      update_user_meta( $user_id, $this->consent_meta_key(), $decision );
+      update_user_meta( $user_id, $this->consent_at_meta_key(), gmdate( 'c' ) );
     }
+  }
+
+  /**
+   * When the "yes" in a payload was given: now for a box posted in this request, else the time saved with the
+   * account answer, else the checkout time saved on the order. Null when unknown (an old or copied answer).
+   */
+  protected function consent_given_at( $customer_id, $order = null ) {
+    if ( $this->consent_field_was_posted() && $this->posted_marketing_consent() ) {
+      return gmdate( 'c' );
+    }
+    if ( $customer_id && get_user_meta( $customer_id, $this->consent_meta_key(), true ) === 'yes' ) {
+      $at = get_user_meta( $customer_id, $this->consent_at_meta_key(), true );
+      if ( $at ) {
+        return $at;
+      }
+    }
+    if ( $order && $order->get_meta( $this->consent_meta_key() ) === 'yes' ) {
+      $at = $order->get_meta( $this->consent_at_meta_key() );
+      if ( $at ) {
+        return $at;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Tells MailMunch what a customer payload's marketing_consent=false means (MM-3600):
+   * 'opted_out' = the shopper explicitly unticked consent, so unsubscribe;
+   * 'not_ticked' / 'none' = no decision, so leave their MailMunch status alone.
+   */
+  protected function customer_consent_source( $customer_id, $marketing_consent ) {
+    if ( $marketing_consent ) {
+      if ( $this->consent_field_was_posted()
+        || get_user_meta( $customer_id, $this->consent_meta_key(), true ) === 'yes'
+        || get_user_meta( $customer_id, 'email_marketing_consent', true ) === 'yes' ) {
+        return 'ticked';
+      }
+      // Only an order remembers a tick: MailMunch does not treat it as a new decision.
+      return 'order_meta';
+    }
+    if ( $this->consent_field_was_posted() ) {
+      return $this->posted_consent_was_ticked() ? 'opted_out' : 'not_ticked';
+    }
+    return get_user_meta( $customer_id, $this->consent_meta_key(), true ) === 'no' ? 'opted_out' : 'none';
   }
 
   /**
@@ -528,25 +633,50 @@ class Mailmunch_Woocommerce {
    * "was never asked".
    */
   protected function consent_field_was_posted() {
-    return isset( $_POST['mailmunch_marketing_consent_present'] )
-      || isset( $_POST['mailmunch_marketing_consent'] )
+    return isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent_present' ] )
+      || isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent' ] )
       || isset( $_POST['woocommerce_marketing'] );
   }
 
+  /**
+   * REST namespaces to register. Callers (GraphQL, forms-service, Rails) always
+   * hit mailmunch/v1. White-label builds also keep {prefix}/v1 so any store that
+   * already saved a branded sync_customer_url keeps working.
+   *
+   * @return string[]
+   */
+  protected function rest_namespaces() {
+    $namespaces = array( MAILMUNCH_REST_NAMESPACE );
+    $branded = MAILMUNCH_PREFIX . '/v1';
+    if ( $branded !== MAILMUNCH_REST_NAMESPACE ) {
+      $namespaces[] = $branded;
+    }
+    return array_values( array_unique( $namespaces ) );
+  }
+
   public function register_rest_routes() {
-    register_rest_route( 'mailmunch/v1', '/sync/customer', array(
+    foreach ( $this->rest_namespaces() as $namespace ) {
+      $this->register_rest_routes_for_namespace( $namespace );
+    }
+  }
+
+  /**
+   * @param string $namespace REST namespace (e.g. mailmunch/v1 or blankpage/v1).
+   */
+  protected function register_rest_routes_for_namespace( $namespace ) {
+    register_rest_route( $namespace, '/sync/customer', array(
       'methods' => 'POST',
       'callback' => array( $this, 'sync_customer' ),
       'permission_callback' => array( $this, 'authorize_rest_request' ),
     ) );
 
-    register_rest_route( 'mailmunch/v1', '/coupons', array(
+    register_rest_route( $namespace, '/coupons', array(
       'methods' => 'POST',
       'callback' => array( $this, 'create_coupon' ),
       'permission_callback' => array( $this, 'authorize_rest_request' ),
     ) );
 
-    register_rest_route( 'mailmunch/v1', '/coupons/(?P<id>\d+)', array(
+    register_rest_route( $namespace, '/coupons/(?P<id>\d+)', array(
       'methods' => 'PUT',
       'callback' => array( $this, 'update_coupon' ),
       'permission_callback' => array( $this, 'authorize_rest_request' ),
@@ -559,7 +689,7 @@ class Mailmunch_Woocommerce {
       ),
     ) );
 
-    register_rest_route( 'mailmunch/v1', '/coupons/(?P<id>\d+)', array(
+    register_rest_route( $namespace, '/coupons/(?P<id>\d+)', array(
       'methods' => 'DELETE',
       'callback' => array( $this, 'delete_coupon' ),
       'permission_callback' => array( $this, 'authorize_rest_request' ),
@@ -572,7 +702,7 @@ class Mailmunch_Woocommerce {
       ),
     ) );
 
-    register_rest_route( 'mailmunch/v1', '/products', array(
+    register_rest_route( $namespace, '/products', array(
       'methods' => 'GET',
       'callback' => array( $this, 'get_products' ),
       'permission_callback' => array( $this, 'authorize_rest_request' ),
@@ -598,7 +728,42 @@ class Mailmunch_Woocommerce {
       ),
     ) );
 
-    register_rest_route( 'mailmunch/v1', '/products/(?P<id>\d+)', array(
+    // Order Placed journey split: how many orders a buyer has placed in a time window.
+    // POST so the buyer's email travels in the body, not in URLs, access logs or page caches.
+    register_rest_route( $namespace, '/orders/count', array(
+      'methods' => 'POST',
+      'callback' => array( $this, 'count_orders' ),
+      'permission_callback' => array( $this, 'authorize_rest_request' ),
+      'args' => array(
+        'email' => array(
+          'type' => 'string',
+          'required' => true,
+          'sanitize_callback' => 'sanitize_email',
+        ),
+        'customer_id' => array(
+          'type' => 'integer',
+          'required' => false,
+          'sanitize_callback' => 'absint',
+        ),
+        'after' => array(
+          'type' => 'string',
+          'required' => false,
+          'sanitize_callback' => 'sanitize_text_field',
+        ),
+        'before' => array(
+          'type' => 'string',
+          'required' => false,
+          'sanitize_callback' => 'sanitize_text_field',
+        ),
+        'days' => array(
+          'type' => 'string',
+          'required' => false,
+          'sanitize_callback' => 'sanitize_text_field',
+        ),
+      ),
+    ) );
+
+    register_rest_route( $namespace, '/products/(?P<id>\d+)', array(
       'methods' => 'GET',
       'callback' => array( $this, 'get_product' ),
       'permission_callback' => array( $this, 'authorize_rest_request' ),
@@ -612,9 +777,164 @@ class Mailmunch_Woocommerce {
     ) );
   }
 
+  const ORDER_COUNT_CAP = 1000;
+
   /**
-   * Create a WooCommerce coupon for MailMunch (master or per-subscriber dynamic).
+   * What counts as a placed order (MM-3600): every order that got past payment, in any status,
+   * including refunded ones and custom statuses from other plugins. Not counted: orders
+   * awaiting payment (pending), failed payments, block-checkout drafts, and cancelled orders
+   * that were never paid (WooCommerce cancels unpaid orders automatically).
    */
+  protected function order_count_statuses() {
+    $statuses = array_keys( wc_get_order_statuses() );
+    return array_values( array_diff( $statuses, array( 'wc-pending', 'wc-failed', 'wc-cancelled', 'wc-checkout-draft' ) ) );
+  }
+
+  /**
+   * POST mailmunch/v1/orders/count (JSON body)
+   *
+   * Counts orders placed by a buyer: orders whose billing email matches, plus orders on the
+   * matching store account (the given customer_id, or the customer account with that email).
+   * Includes guest orders and orders from before the store connected to MailMunch.
+   *
+   * after / before: ISO 8601 times; the window is after <= created < before.
+   * days: optional comma list of weekdays (0 = Sunday .. 6 = Saturday) in the store's timezone.
+   * Returns { count, capped }. Each lookup stops at ORDER_COUNT_CAP orders; capped=true means the
+   * real count may be higher, and MailMunch then treats count as a lower bound.
+   */
+  public function count_orders( WP_REST_Request $request ) {
+    if ( ! function_exists( 'wc_get_orders' ) ) {
+      return new WP_Error( 'mailmunch_woocommerce_unavailable', 'WooCommerce is not available', array( 'status' => 503 ) );
+    }
+
+    $email = strtolower( (string) $request->get_param( 'email' ) );
+    if ( empty( $email ) || ! is_email( $email ) ) {
+      return new WP_Error( 'invalid_email', 'A valid email is required', array( 'status' => 400 ) );
+    }
+
+    $after = $this->parse_order_count_time( $request->get_param( 'after' ) );
+    $before = $this->parse_order_count_time( $request->get_param( 'before' ) );
+    if ( false === $after || false === $before ) {
+      return new WP_Error( 'invalid_time', 'after and before must be ISO 8601 times', array( 'status' => 400 ) );
+    }
+    if ( null !== $after && null !== $before && $before <= $after ) {
+      return rest_ensure_response( array( 'count' => 0, 'capped' => false ) );
+    }
+
+    $days = $this->parse_order_count_days( $request->get_param( 'days' ) );
+    if ( false === $days ) {
+      return new WP_Error( 'invalid_days', 'days must be weekday numbers 0-6', array( 'status' => 400 ) );
+    }
+
+    $base_args = array(
+      'type' => 'shop_order',
+      'limit' => self::ORDER_COUNT_CAP,
+      'return' => 'ids',
+      'orderby' => 'date',
+      'order' => 'DESC',
+    );
+    $date_query = $this->order_count_date_arg( $after, $before );
+    if ( null !== $date_query ) {
+      $base_args['date_created'] = $date_query;
+    }
+    // Placed statuses, plus cancelled orders that had been paid.
+    $status_sets = array(
+      array( 'status' => $this->order_count_statuses() ),
+      array( 'status' => array( 'wc-cancelled' ), 'date_paid' => '>=1' ),
+    );
+
+    // Billing email OR store account: separate lookups, merged and de-duplicated below.
+    $owners = array( array( 'billing_email' => $email ) );
+    foreach ( $this->order_count_customer_ids( $email, absint( $request->get_param( 'customer_id' ) ) ) as $customer_id ) {
+      $owners[] = array( 'customer_id' => $customer_id );
+    }
+
+    $capped = false;
+    $ids = array();
+    foreach ( $owners as $owner ) {
+      foreach ( $status_sets as $status_set ) {
+        $found = wc_get_orders( array_merge( $base_args, $status_set, $owner ) );
+        $capped = $capped || count( $found ) >= self::ORDER_COUNT_CAP;
+        $ids = array_merge( $ids, $found );
+      }
+    }
+
+    $ids = array_values( array_unique( array_map( 'absint', $ids ) ) );
+
+    if ( ! empty( $days ) ) {
+      $ids = array_values( array_filter( $ids, function ( $id ) use ( $days ) {
+        $order = wc_get_order( $id );
+        $created = $order ? $order->get_date_created() : null;
+        // WC_DateTime::date() formats in the store's timezone.
+        return $created && in_array( (int) $created->date( 'w' ), $days, true );
+      } ) );
+    }
+
+    return rest_ensure_response( array(
+      'count' => count( $ids ),
+      'capped' => $capped,
+    ) );
+  }
+
+  /**
+   * Store accounts to count orders for: the customer_id MailMunch knows, and the customer
+   * account registered with this email. Only WooCommerce customers count, never admins.
+   */
+  protected function order_count_customer_ids( $email, $customer_id ) {
+    $ids = array();
+    if ( $customer_id && $this->is_woocommerce_customer( $customer_id ) ) {
+      $ids[] = $customer_id;
+    }
+    $user = get_user_by( 'email', $email );
+    if ( $user && $this->is_woocommerce_customer( $user->ID ) ) {
+      $ids[] = (int) $user->ID;
+    }
+    return array_values( array_unique( $ids ) );
+  }
+
+  /** @return int|null|false Unix time, null when absent, false when unparseable. */
+  protected function parse_order_count_time( $value ) {
+    if ( null === $value || '' === $value ) {
+      return null;
+    }
+    try {
+      $time = new DateTimeImmutable( (string) $value, new DateTimeZone( 'UTC' ) );
+    } catch ( Exception $e ) {
+      return false;
+    }
+    return $time->getTimestamp();
+  }
+
+  /** @return int[]|false Weekday numbers, empty when absent, false when invalid. */
+  protected function parse_order_count_days( $value ) {
+    if ( null === $value || '' === trim( (string) $value ) ) {
+      return array();
+    }
+    $days = array();
+    foreach ( explode( ',', (string) $value ) as $part ) {
+      $part = trim( $part );
+      if ( ! preg_match( '/^[0-6]$/', $part ) ) {
+        return false;
+      }
+      $days[] = (int) $part;
+    }
+    return array_values( array_unique( $days ) );
+  }
+
+  /** WooCommerce date_created argument for after <= created < before (Unix times, inclusive ranges). */
+  protected function order_count_date_arg( $after, $before ) {
+    if ( null !== $after && null !== $before ) {
+      return $after . '...' . ( $before - 1 );
+    }
+    if ( null !== $after ) {
+      return '>=' . $after;
+    }
+    if ( null !== $before ) {
+      return '<' . $before;
+    }
+    return null;
+  }
+
   public function create_coupon( WP_REST_Request $request ) {
     if ( ! class_exists( 'WC_Coupon' ) ) {
       return new WP_Error( 'mailmunch_woocommerce_unavailable', 'WooCommerce is not available', array( 'status' => 503 ) );
@@ -636,7 +956,7 @@ class Mailmunch_Woocommerce {
 
     $coupon = new WC_Coupon();
     $this->apply_coupon_params( $coupon, $params );
-    $coupon->set_description( 'Coupon made by Mailmunch' );
+    $coupon->set_description( sprintf( 'Coupon made by %s', MAILMUNCH_PLUGIN_SHORT_NAME ) );
 
     $coupon_id = $coupon->save();
     if ( ! $coupon_id || is_wp_error( $coupon_id ) ) {
@@ -681,6 +1001,7 @@ class Mailmunch_Woocommerce {
     }
 
     $this->apply_coupon_params( $coupon, $params );
+    $coupon->set_description( sprintf( 'Coupon made by %s', MAILMUNCH_PLUGIN_SHORT_NAME ) );
     $saved_id = $coupon->save();
     if ( ! $saved_id || is_wp_error( $saved_id ) ) {
       $message = is_wp_error( $saved_id ) ? $saved_id->get_error_message() : 'Failed to update coupon';
@@ -839,7 +1160,7 @@ class Mailmunch_Woocommerce {
     if ( ! function_exists( 'wc_get_products' ) ) {
       return new WP_Error(
         'mailmunch_woocommerce_unavailable',
-        __( 'WooCommerce is not available on this store.', 'mailmunch' ),
+        __( 'WooCommerce is not available on this store.', MAILMUNCH_TEXT_DOMAIN ),
         array( 'status' => 503 )
       );
     }
@@ -920,7 +1241,7 @@ class Mailmunch_Woocommerce {
     if ( ! function_exists( 'wc_get_product' ) ) {
       return new WP_Error(
         'mailmunch_woocommerce_unavailable',
-        __( 'WooCommerce is not available on this store.', 'mailmunch' ),
+        __( 'WooCommerce is not available on this store.', MAILMUNCH_TEXT_DOMAIN ),
         array( 'status' => 503 )
       );
     }
@@ -929,7 +1250,7 @@ class Mailmunch_Woocommerce {
     if ( ! $this->is_product_available_for_mailmunch( $product ) ) {
       return new WP_Error(
         'mailmunch_product_not_found',
-        __( 'Product not found.', 'mailmunch' ),
+        __( 'Product not found.', MAILMUNCH_TEXT_DOMAIN ),
         array( 'status' => 404 )
       );
     }
@@ -1201,15 +1522,15 @@ class Mailmunch_Woocommerce {
       return $this->build_admin_ajax_sync_url( $base_url );
     }
 
-    return rest_url( 'mailmunch/v1/sync/customer' );
+    return rest_url( MAILMUNCH_REST_NAMESPACE . '/sync/customer' );
   }
 
   protected function build_admin_ajax_sync_url( $base_url = null ) {
     if ( $base_url ) {
-      return rtrim( $base_url, '/' ) . '/wp-admin/admin-ajax.php?action=mailmunch_woo_sync_customer';
+      return rtrim( $base_url, '/' ) . '/wp-admin/admin-ajax.php?action=' . MAILMUNCH_PREFIX . '_woo_sync_customer';
     }
 
-    return add_query_arg( 'action', 'mailmunch_woo_sync_customer', admin_url( 'admin-ajax.php' ) );
+    return add_query_arg( 'action', MAILMUNCH_PREFIX . '_woo_sync_customer', admin_url( 'admin-ajax.php' ) );
   }
 
   protected function read_authorization_token() {
@@ -1221,8 +1542,11 @@ class Mailmunch_Woocommerce {
       return trim( substr( $auth, 7 ) );
     }
 
-    if ( ! empty( $_SERVER['HTTP_X_MAILMUNCH_SYNC_TOKEN'] ) ) {
-      return sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_MAILMUNCH_SYNC_TOKEN'] ) );
+    // Rails always sends X-Mailmunch-Sync-Token, whatever the brand.
+    foreach ( array( MAILMUNCH_SYNC_TOKEN_HEADER, 'HTTP_X_MAILMUNCH_SYNC_TOKEN' ) as $header ) {
+      if ( ! empty( $_SERVER[ $header ] ) ) {
+        return sanitize_text_field( wp_unslash( $_SERVER[ $header ] ) );
+      }
     }
 
     // Deliberately no $_GET fallback: this token authorises an unauthenticated endpoint
@@ -1238,9 +1562,11 @@ class Mailmunch_Woocommerce {
     }
 
     if ( $request instanceof WP_REST_Request ) {
-      $header_token = $request->get_header( 'x-mailmunch-sync-token' );
-      if ( ! empty( $header_token ) ) {
-        return trim( $header_token );
+      foreach ( array( 'x-' . str_replace( '_', '-', MAILMUNCH_PREFIX ) . '-sync-token', 'x-mailmunch-sync-token' ) as $header ) {
+        $header_token = $request->get_header( $header );
+        if ( ! empty( $header_token ) ) {
+          return trim( $header_token );
+        }
       }
 
       $auth = $request->get_header( 'authorization' );
@@ -1332,7 +1658,7 @@ class Mailmunch_Woocommerce {
    * "duplicate, all good" and the customer would never be created.
    */
   protected function process_inbound_customer_sync_payload( $payload, $idempotency_key = null ) {
-    $cache_key = $idempotency_key ? 'mailmunch_wc_idem_' . md5( $idempotency_key ) : '';
+    $cache_key = $idempotency_key ? MAILMUNCH_PREFIX . '_wc_idem_' . md5( $idempotency_key ) : '';
 
     if ( $cache_key && get_transient( $cache_key ) ) {
       return array( 'success' => true, 'duplicate' => true );
@@ -1432,12 +1758,12 @@ class Mailmunch_Woocommerce {
     }
     $customer->save();
 
-    update_user_meta( $customer_id, self::CONSENT_META, $marketing_consent ? 'yes' : 'no' );
+    update_user_meta( $customer_id, $this->consent_meta_key(), $marketing_consent ? 'yes' : 'no' );
 
     return array(
       'success' => true,
       'woocommerce_customer_id' => $customer_id,
-      'message' => 'Customer synced from MailMunch',
+      'message' => sprintf( 'Customer synced from %s', MAILMUNCH_PLUGIN_SHORT_NAME ),
     );
   }
 
@@ -1616,27 +1942,32 @@ class Mailmunch_Woocommerce {
 
   protected function posted_marketing_consent() {
     // Admin Add/Edit User form always posts this hidden field.
-    if ( isset( $_POST['mailmunch_marketing_consent_present'] ) ) {
-      return ! empty( $_POST['mailmunch_marketing_consent'] );
+    if ( isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent_present' ] ) ) {
+      return ! empty( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent' ] );
     }
-    if ( ! empty( $_POST['mailmunch_marketing_consent'] ) || ! empty( $_POST['woocommerce_marketing'] ) ) {
+    if ( ! empty( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent' ] ) || ! empty( $_POST['woocommerce_marketing'] ) ) {
       return true;
     }
-    if ( isset( $_POST['mailmunch_marketing_consent'] ) || isset( $_POST['woocommerce_marketing'] ) ) {
-      $value = $_POST['mailmunch_marketing_consent'] ?? $_POST['woocommerce_marketing'] ?? '';
+    if ( isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent' ] ) || isset( $_POST['woocommerce_marketing'] ) ) {
+      $value = $_POST[ MAILMUNCH_PREFIX . '_marketing_consent' ] ?? $_POST['woocommerce_marketing'] ?? '';
       return filter_var( $value, FILTER_VALIDATE_BOOLEAN );
     }
     return false;
   }
 
   protected function stored_marketing_consent( $user_id, $order = null ) {
-    if ( get_user_meta( $user_id, self::CONSENT_META, true ) === 'yes' ) {
+    $answer = get_user_meta( $user_id, $this->consent_meta_key(), true );
+    if ( $answer === 'yes' ) {
       return true;
+    }
+    // An explicit MailMunch opt-out wins over older consent fields and order history (MM-3600).
+    if ( $answer === 'no' ) {
+      return false;
     }
     if ( get_user_meta( $user_id, 'email_marketing_consent', true ) === 'yes' ) {
       return true;
     }
-    if ( $order && $order->get_meta( self::CONSENT_META ) === 'yes' ) {
+    if ( $order && $order->get_meta( $this->consent_meta_key() ) === 'yes' ) {
       return true;
     }
     return false;
@@ -1650,7 +1981,7 @@ class Mailmunch_Woocommerce {
     // when WooCommerce date_modified does not change (e.g. marketing checkbox only).
     $timestamp = gmdate( 'c' );
 
-    if ( isset( $_POST['mailmunch_marketing_consent_present'] ) || isset( $_POST['mailmunch_marketing_consent'] ) || isset( $_POST['woocommerce_marketing'] ) ) {
+    if ( isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent_present' ] ) || isset( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent' ] ) || isset( $_POST['woocommerce_marketing'] ) ) {
       $marketing_consent = $this->posted_marketing_consent();
     } else {
       $marketing_consent = $this->stored_marketing_consent( $customer->get_id(), $order );
@@ -1692,6 +2023,8 @@ class Mailmunch_Woocommerce {
         'last_name' => $last_name,
         'is_guest' => false,
         'marketing_consent' => $marketing_consent,
+        'consent_source' => $this->customer_consent_source( $customer->get_id(), $marketing_consent ),
+        'consent_at' => $marketing_consent ? $this->consent_given_at( $customer->get_id(), $order ) : null,
         'billing' => array(
           'email' => $billing_email,
           'company' => $customer->get_billing_company(),
@@ -1709,6 +2042,8 @@ class Mailmunch_Woocommerce {
 
   protected function build_guest_order_payload( $order ) {
     $billing_email = strtolower( (string) $order->get_billing_email() );
+    $posted_consent = $this->posted_marketing_consent();
+    $guest_consent = $posted_consent || $order->get_meta( $this->consent_meta_key() ) === 'yes';
     return array(
       'event_id' => '',
       'updated_at' => gmdate( 'c' ),
@@ -1718,7 +2053,10 @@ class Mailmunch_Woocommerce {
         'first_name' => $order->get_billing_first_name(),
         'last_name' => $order->get_billing_last_name(),
         'is_guest' => true,
-        'marketing_consent' => $this->posted_marketing_consent() || $order->get_meta( self::CONSENT_META ) === 'yes',
+        'marketing_consent' => $guest_consent,
+        // Async deliveries have no POST data: the order's saved answer is the checkout tick (order_meta).
+        'consent_source' => $guest_consent ? ( $posted_consent ? 'ticked' : 'order_meta' ) : 'not_ticked',
+        'consent_at' => $guest_consent ? $this->consent_given_at( 0, $order ) : null,
         'billing' => array(
           'email' => $billing_email,
           'company' => $order->get_billing_company(),
@@ -1741,14 +2079,15 @@ class Mailmunch_Woocommerce {
    * and without them a deleted order is never reported to MailMunch.
    */
   protected function webhook_topics() {
+    $brand = MAILMUNCH_PLUGIN_SHORT_NAME;
     return array(
-      'customer.created' => 'MailMunch — Customer created',
-      'customer.updated' => 'MailMunch — Customer updated',
-      'customer.deleted' => 'MailMunch — Customer deleted',
-      'order.created' => 'MailMunch — Order created',
-      'order.updated' => 'MailMunch — Order updated',
-      'order.deleted' => 'MailMunch — Order deleted',
-      'order.restored' => 'MailMunch — Order restored',
+      'customer.created' => $brand . ' — Customer created',
+      'customer.updated' => $brand . ' — Customer updated',
+      'customer.deleted' => $brand . ' — Customer deleted',
+      'order.created' => $brand . ' — Order created',
+      'order.updated' => $brand . ' — Order updated',
+      'order.deleted' => $brand . ' — Order deleted',
+      'order.restored' => $brand . ' — Order restored',
     );
   }
 

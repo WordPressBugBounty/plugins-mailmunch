@@ -3,7 +3,7 @@ Contributors: mailmunch, lizgannes
 Tags: signup form, newsletter, newsletters, subscribe, popup, exit popup, exit intent, subscribers, subscription, popover, lightbox, analytics, collect email, optin, optin form, optin forms, double optin, list builder, email form, lead, leads, mailchimp, mailchimp form, mailchimp newsletter, mailchimp plugin, mailchimp signup, mailchimp signup forms, mailchimp signup form, mailchimp widget, mailchimp subscribe, constant contact, contact contact form, constant contact newsletter, constant contact plugin, constant contact signup, constant contact signup forms, constant contact signup form, constant contact widget, constant contact subscribe, aweber, aweber form, aweber forms, aweber signup form, aweber plugin
 Requires at least: 3.0.1
 Tested up to: 7.0
-Stable tag: 3.3.3
+Stable tag: 3.4.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -162,6 +162,15 @@ Why people use AWeber
 7. Another example from a user site
 
 == Changelog ==
+
+= 3.4.0 - Nov 20, 2026 =
+* WooCommerce: REST endpoint that counts a buyer's orders, for the Order Placed condition in MailMunch journeys
+* WooCommerce: an explicit opt-out at checkout or on the account wins over older consent, and consent records when it was given
+* Test stores can point at another MailMunch environment by defining MAILMUNCH_URL, MAILMUNCH_URL_SECURED and MAILMUNCH_WEBHOOKS_URL in wp-config.php
+* WooCommerce: the checkout consent checkbox label can now be edited, and its default no longer names a brand
+* WooCommerce: pause store webhooks while the plugin is deactivated, and remove them when it is uninstalled
+* Fix: the settings page tour video did not open
+* Fix: a landing page that fails to load now shows a 404 instead of a broken page
 
 = 3.3.1 - Oct 9, 2026 =
 * Security: Require manage_options capability and nonce verification for account sign-out (CVE-2026-81783)

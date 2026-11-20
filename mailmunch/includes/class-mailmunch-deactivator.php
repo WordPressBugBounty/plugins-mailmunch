@@ -30,7 +30,9 @@ class Mailmunch_Deactivator {
 	 * @since    2.0.0
 	 */
 	public static function deactivate() {
-    update_option('mailmunch_activation_redirect', 'true');
+    update_option( MAILMUNCH_PREFIX . '_activation_redirect', 'true' );
+    require_once plugin_dir_path( __FILE__ ) . 'class-mailmunch-activator.php';
+    Mailmunch_Activator::set_webhook_status( 'active', 'paused' );
 	}
 
 }

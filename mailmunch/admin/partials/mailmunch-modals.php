@@ -8,13 +8,13 @@
   <div id="sign-up-form">
     <div class="form-container">
       <h2 class="modal-header">Sign Up</h2>
-      <p>To activate your MailMunch forms, we will now create your account on MailMunch (<a onclick="showWhyAccount();" id="why-account-btn">Why?</a>).</p>
+      <p>To activate your <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> forms, we will now create your account on <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> (<a onclick="showWhyAccount();" id="why-account-btn">Why?</a>).</p>
 
       <div id="why-account" class="alert alert-warning" style="display: none;">
-        <h4>Why do I need a MailMunch account?</h4>
+        <h4>Why do I need a <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> account?</h4>
 
         <p>
-          MailMunch is a not just a WordPress plugin but a standalone service. An account is required to identify your WordPress and serve your MailMunch forms.
+          <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> is a not just a WordPress plugin but a standalone service. An account is required to identify your WordPress and serve your <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> forms.
         </p>
       </div>
 
@@ -74,7 +74,7 @@
       </form>
     </div>
 
-    <p>Forgot your password? <a href="<?php echo MAILMUNCH_URL_SECURED; ?>/users/password/new" target="_blank">Click here</a> to retrieve it.</p>
+    <p>Forgot your password? <a href="<?php echo MAILMUNCH_HOME_URL; ?>/users/password/new" target="_blank">Click here</a> to retrieve it.</p>
     <p>Don't have an account? <a id="show-sign-up" onclick="showSignUpForm();">Sign Up</a></p>
   </div>
 </div>

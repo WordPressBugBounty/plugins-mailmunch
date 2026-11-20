@@ -137,7 +137,7 @@ class Mailmunch_Public {
 		if (function_exists('is_cart') && is_cart()) { echo "_mmunch['cart'] = true;"; }
 		if (function_exists('is_checkout') && is_checkout()) { echo "_mmunch['checkout'] = true;"; }
 		echo "</script>";
-		echo('<script data-cfasync="false" src="//a.mailmunch.co/app/v1/site.js" id="mailmunch-script" data-plugin="'.MAILMUNCH_PREFIX.'" data-mailmunch-site-id="'.$siteID.'" async></script>');
+		echo '<script data-cfasync="false" src="' . esc_attr( MAILMUNCH_SCRIPT_URL ) . '" id="' . esc_attr( MAILMUNCH_SCRIPT_ID ) . '" data-plugin="' . esc_attr( MAILMUNCH_PREFIX ) . '" ' . MAILMUNCH_SITE_ID_ATTR . '="' . esc_attr( $siteID ) . '" async></script>';
 
 	}
 

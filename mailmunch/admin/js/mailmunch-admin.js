@@ -176,7 +176,7 @@
 })( jQuery );
 
 function showVideo() {
-  document.getElementById('mailmunch-demo-video').innerHTML = '<iframe src="//player.vimeo.com/video/117103275?title=0&amp;byline=0&amp;portrait=0&amp;autoplay=1" width="720" height="405" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen></iframe>';
+  document.getElementById('mailmunch-demo-video').innerHTML = '<iframe src="//player.vimeo.com/video/' + mailmunchTourVideoId + '?title=0&amp;byline=0&amp;portrait=0&amp;autoplay=1" width="720" height="405" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen></iframe>';
   document.getElementById('mailmunch-demo-video').style.display = 'block';
 }
 

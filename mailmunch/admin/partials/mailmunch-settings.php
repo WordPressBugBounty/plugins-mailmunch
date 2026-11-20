@@ -30,7 +30,7 @@
           <tr>
             <td class="inside-container" width="30%">
               <h3>Enable Landing Pages</h3>
-              <p>If enabled, you will be able to use MailMunch landing pages and create pages from within your Wordpress admin.</p>
+              <p>If enabled, you will be able to use <?php echo esc_html( MAILMUNCH_PLUGIN_SHORT_NAME ); ?> landing pages and create pages from within your Wordpress admin.</p>
             </td>
             <td class="setting">
               <select name="landing_pages_enabled">
@@ -50,18 +50,26 @@
 
     <div id="postbox-container-1" class="postbox-container">
       <div id="side-sortables" class="meta-box-sortables ui-sortable">
+        <?php if ( MAILMUNCH_SUPPORT_URL || MAILMUNCH_TOUR_VIDEO_ID ) : ?>
         <div class="postbox">
           <h3><span>Need Support?</span></h3>
 
           <div class="inside">
-            <p>Need Help? <a href="https://mailmunch.zendesk.com/hc" target="_blank">Contact Support</a></p>
+            <?php if ( MAILMUNCH_SUPPORT_URL ) : ?>
+            <p>Need Help? <a href="<?php echo esc_url( MAILMUNCH_SUPPORT_URL ); ?>" target="_blank">Contact Support</a></p>
+            <?php endif; ?>
 
+            <?php if ( MAILMUNCH_TOUR_VIDEO_ID ) : ?>
             <div class="video-trigger">
               <p>Watch our quick tour video:</p>
               <img src="<?php echo plugins_url( 'img/video.jpg', dirname(__FILE__) ) ?>" onclick="showVideo()" />
             </div>
+            <script type="text/javascript">var mailmunchTourVideoId = <?php echo wp_json_encode( MAILMUNCH_TOUR_VIDEO_ID ); ?>;</script>
+            <div id="mailmunch-demo-video" onclick="hideVideo()"></div>
+            <?php endif; ?>
           </div>
         </div>
+        <?php endif; ?>
       </div>
 
     </div>

@@ -13,18 +13,8 @@
  * @subpackage Mailmunch/includes
  */
 
-// Define some class constants.
-define( 'MAILMUNCH_URL', "http://wordpress.mailmunch.com" );
-define( 'MAILMUNCH_URL_SECURED', "https://wordpress.mailmunch.com" );
-define( 'MAILMUNCH_HOME_URL', "https://app.mailmunch.com" );
-define( 'MAILMUNCH_LANDING_PAGE_URL', "https://wordpress.mailmunch.com" );
-define( 'MAILMUNCH_PAGE_SERVICE_URL', "http://wordpress.page.co" );
-define( 'MAILMUNCH_WEBHOOKS_URL', "https://webhooks.mailmunch.com/woocommerce/webhook" );
-define( 'MAILMUNCH_SLUG', "mailmunch" );
-define( 'MAILMUNCH_PREFIX', 'mailmunch' );
-define( 'MAILMUNCH_POST_TYPE', 'mailmunch_page' );
-define( 'MAILMUNCH_PLUGIN_DIRECTORY', 'mailmunch' );
-define( 'MAILMUNCH_VERSION', '3.3.3' );
+// Brand constants (generated per white-label build; defaults live in brand-config.php).
+require_once plugin_dir_path( __FILE__ ) . 'brand-config.php';
 
 /**
  * The core plugin class.
@@ -99,9 +89,9 @@ class Mailmunch {
 	 */
 	public function __construct() {
 
-		$this->plugin_name = 'MailMunch';
-		$this->integration_name = 'MailMunch';
-		$this->version = '2.0.9';
+		$this->plugin_name = MAILMUNCH_PLUGIN_SHORT_NAME;
+		$this->integration_name = MAILMUNCH_PLUGIN_SHORT_NAME;
+		$this->version = MAILMUNCH_VERSION;
 
 		$this->load_dependencies();
 		$this->set_locale();
@@ -115,6 +105,23 @@ class Mailmunch {
 		}
 		// Defer until all plugins load — MailMunch bootstraps before WooCommerce alphabetically.
 		$this->loader->add_action( 'plugins_loaded', $this, 'define_woocommerce_hooks', 20 );
+		if ( defined( 'MAILMUNCH_UPDATE_MANIFEST_URL' ) ) {
+			$this->define_update_hooks();
+		}
+	}
+
+	/**
+	 * Deliver updates from the brand's own manifest. Registered on every request
+	 * because WordPress also checks for updates from cron.
+	 *
+	 * @since    3.3.4
+	 * @access   private
+	 */
+	private function define_update_hooks() {
+		require_once plugin_dir_path( dirname( __FILE__ ) ) . 'includes/class-mailmunch-updater.php';
+
+		$updater = new Mailmunch_Updater();
+		$updater->register_hooks( $this->loader );
 	}
 
 	/**
@@ -190,7 +197,7 @@ class Mailmunch {
 	private function set_locale() {
 
 		$plugin_i18n = new Mailmunch_i18n();
-		$plugin_i18n->set_domain( $this->get_plugin_name() );
+		$plugin_i18n->set_domain( MAILMUNCH_TEXT_DOMAIN );
 
 		$this->loader->add_action( 'plugins_loaded', $plugin_i18n, 'load_plugin_textdomain' );
 
@@ -231,7 +238,7 @@ class Mailmunch {
 		// Settings link
 		$pluginBaseName = plugin_basename(__FILE__);
 		$exploded = explode('/', $pluginBaseName);
-		$pluginFilePath = $exploded[0]. '/mailmunch.php';
+		$pluginFilePath = $exploded[0]. '/' . MAILMUNCH_PLUGIN_MAIN_FILE;
 		$this->loader->add_filter( 'plugin_action_links_'. $pluginFilePath, $plugin_admin, 'settings_link');
 	}
 

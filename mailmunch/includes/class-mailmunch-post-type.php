@@ -16,8 +16,8 @@ class Mailmunch_Post_Type {
   public function create_post_type() {
     // Register Custom Post Type
     $labels = array(
-        'name'               => __( 'Landing Pages by MailMunch'),
-        'singular_name'      => __( 'MailMunch Page' ),
+        'name'               => sprintf( __( 'Landing Pages by %s' ), MAILMUNCH_PLUGIN_SHORT_NAME ),
+        'singular_name'      => sprintf( __( '%s Page' ), MAILMUNCH_PLUGIN_SHORT_NAME ),
         'menu_name'          => __( 'Landing Pages' ),
         'name_admin_bar'     => __( 'Landing Page' ),
         'add_new'            => __( 'Add New Page' ),

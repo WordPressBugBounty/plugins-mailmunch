@@ -7,8 +7,8 @@ class Mailmunch_Sidebar_Widget extends WP_Widget {
   function __construct() {
     parent::__construct(
       MAILMUNCH_PREFIX.'_widget', // Base ID
-      __('Sidebar MailMunch Form', 'text_domain'), // Name
-      array( 'description' => __( 'Displays a MailMunch optin form in Sidebar', 'text_domain' ), ) // Args
+      sprintf( __('Sidebar %s Form', 'text_domain'), MAILMUNCH_PLUGIN_SHORT_NAME ), // Name
+      array( 'description' => sprintf( __( 'Displays a %s optin form in Sidebar', 'text_domain' ), MAILMUNCH_PLUGIN_SHORT_NAME ), ) // Args
     );
   }
 

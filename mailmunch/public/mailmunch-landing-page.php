@@ -5,13 +5,30 @@ $response = wp_remote_get(MAILMUNCH_PAGE_SERVICE_URL. '/'. $landing_page_id, arr
     'X-MailMunch-JSON' => 1
   )
 ));
+
+$pageHead = '';
+$pageBody = '';
+$pageTitle = '';
+$pageScreenshotUrl = '';
+$render_ok = false;
+
 if ( is_array( $response ) && ! is_wp_error( $response ) ) {
-  $landingPageJson = json_decode($response['body']);
-  $pageHead = $landingPageJson->head;
-  $pageBody = $landingPageJson->body;
-  $pageTitle = $landingPageJson->title;
-  $pageScreenshotUrl = $landingPageJson->screenshotUrl;
-} else {
+  $status = (int) wp_remote_retrieve_response_code( $response );
+  $landingPageJson = json_decode( wp_remote_retrieve_body( $response ) );
+  if (
+    200 === $status
+    && is_object( $landingPageJson )
+    && isset( $landingPageJson->body )
+  ) {
+    $pageHead = isset( $landingPageJson->head ) ? $landingPageJson->head : '';
+    $pageBody = $landingPageJson->body;
+    $pageTitle = isset( $landingPageJson->title ) ? $landingPageJson->title : '';
+    $pageScreenshotUrl = isset( $landingPageJson->screenshotUrl ) ? $landingPageJson->screenshotUrl : '';
+    $render_ok = true;
+  }
+}
+
+if ( ! $render_ok ) {
   status_header( 404 );
   nocache_headers();
   include( get_query_template( '404' ) );
