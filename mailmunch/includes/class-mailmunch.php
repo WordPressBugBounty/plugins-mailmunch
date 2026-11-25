@@ -226,6 +226,7 @@ class Mailmunch {
 		$this->loader->add_action( 'admin_notices', $plugin_admin, 'review_us_notice' );
 
 		// Ajax calls
+		$this->loader->add_action( 'admin_post_'. MAILMUNCH_PREFIX. '_sso', $plugin_admin, 'sso_redirect' );
 		$this->loader->add_action( 'wp_ajax_sign_up', $plugin_admin, 'sign_up' );
 		$this->loader->add_action( 'wp_ajax_sign_in', $plugin_admin, 'sign_in' );
 		$this->loader->add_action( 'wp_ajax_delete_widget', $plugin_admin, 'delete_widget' );
@@ -307,6 +308,7 @@ class Mailmunch {
 		$this->loader->add_filter('views_edit-'. MAILMUNCH_POST_TYPE, $plugin_post_type, 'post_type_desc');
 		$this->loader->add_action('add_meta_boxes', $plugin_post_type, 'post_meta_box', 10, 2);
 		$this->loader->add_action('save_post', $plugin_post_type, 'landing_page_save_meta', 10, 2 );
+		$this->loader->add_action('admin_notices', $plugin_post_type, 'landing_page_refused_notice');
 		
 		$plugin_rewrite = new Mailmunch_Rewrite();
 		$this->loader->add_action('init', $plugin_rewrite, 'init');

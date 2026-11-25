@@ -37,7 +37,7 @@ define( 'MAILMUNCH_PREFIX', 'mailmunch' );
 define( 'MAILMUNCH_TEXT_DOMAIN', 'mailmunch' );
 define( 'MAILMUNCH_POST_TYPE', 'mailmunch_page' );
 define( 'MAILMUNCH_PLUGIN_DIRECTORY', 'mailmunch' );
-define( 'MAILMUNCH_VERSION', '3.4.0' );
+define( 'MAILMUNCH_VERSION', '3.4.1' );
 define( 'MAILMUNCH_MENU_POSITION', '105.786' );
 define( 'MAILMUNCH_REFERRAL', 'mailmunch-wordpress-plugin' );
 define( 'MAILMUNCH_PARTNER_SLUG', 'mailmunch' );

@@ -3,7 +3,7 @@ Contributors: mailmunch, lizgannes
 Tags: signup form, newsletter, newsletters, subscribe, popup, exit popup, exit intent, subscribers, subscription, popover, lightbox, analytics, collect email, optin, optin form, optin forms, double optin, list builder, email form, lead, leads, mailchimp, mailchimp form, mailchimp newsletter, mailchimp plugin, mailchimp signup, mailchimp signup forms, mailchimp signup form, mailchimp widget, mailchimp subscribe, constant contact, contact contact form, constant contact newsletter, constant contact plugin, constant contact signup, constant contact signup forms, constant contact signup form, constant contact widget, constant contact subscribe, aweber, aweber form, aweber forms, aweber signup form, aweber plugin
 Requires at least: 3.0.1
 Tested up to: 7.0
-Stable tag: 3.4.0
+Stable tag: 3.4.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -162,6 +162,10 @@ Why people use AWeber
 7. Another example from a user site
 
 == Changelog ==
+
+= 3.4.1 - Nov 22, 2026 =
+* Security: Landing Pages are for administrators only, and wp-admin pages no longer contain the MailMunch login token; links into MailMunch now use a one-use sign-in link
+* Security: a landing page can only be set to one of the connected MailMunch site's own pages
 
 = 3.4.0 - Nov 20, 2026 =
 * WooCommerce: REST endpoint that counts a buyer's orders, for the Order Placed condition in MailMunch journeys
