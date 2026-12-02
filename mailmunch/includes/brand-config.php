@@ -37,7 +37,7 @@ define( 'MAILMUNCH_PREFIX', 'mailmunch' );
 define( 'MAILMUNCH_TEXT_DOMAIN', 'mailmunch' );
 define( 'MAILMUNCH_POST_TYPE', 'mailmunch_page' );
 define( 'MAILMUNCH_PLUGIN_DIRECTORY', 'mailmunch' );
-define( 'MAILMUNCH_VERSION', '3.4.1' );
+define( 'MAILMUNCH_VERSION', '3.4.2' );
 define( 'MAILMUNCH_MENU_POSITION', '105.786' );
 define( 'MAILMUNCH_REFERRAL', 'mailmunch-wordpress-plugin' );
 define( 'MAILMUNCH_PARTNER_SLUG', 'mailmunch' );
@@ -46,7 +46,7 @@ define( 'MAILMUNCH_REST_NAMESPACE', 'mailmunch/v1' );
 define( 'MAILMUNCH_SYNC_TOKEN_HEADER', 'HTTP_X_MAILMUNCH_SYNC_TOKEN' );
 define( 'MAILMUNCH_PLUGIN_MAIN_FILE', 'mailmunch.php' );
 define( 'MAILMUNCH_ON_WORDPRESS_ORG', true );
-define( 'MAILMUNCH_SUPPORT_URL', 'https://mailmunch.zendesk.com/hc' );
+define( 'MAILMUNCH_SUPPORT_URL', 'https://help.mailmunch.com' );
 define( 'MAILMUNCH_TOUR_VIDEO_ID', '117103275' );
 
 /**
