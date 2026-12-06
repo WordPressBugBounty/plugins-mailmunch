@@ -530,10 +530,15 @@
         $url .= '?version='. MAILMUNCH_VERSION;
       }
 
-      if ($useTokenAuth) { $url .= '&token='. $this->getUserToken(); }
+      // MM-3877: the token goes in a header, never in the address (addresses end up in server logs).
+      $headers = $this->headers;
+      if ($useTokenAuth) {
+        $userToken = $this->getUserToken();
+        if (!empty($userToken)) { $headers['Authorization'] = 'Bearer '. $userToken; }
+      }
 
       $args = array(
-        'headers' => $this->headers,
+        'headers' => $headers,
         'timeout' => 120,
       );
 
