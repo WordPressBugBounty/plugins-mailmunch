@@ -3,7 +3,7 @@ Contributors: mailmunch, lizgannes
 Tags: signup form, newsletter, newsletters, subscribe, popup, exit popup, exit intent, subscribers, subscription, popover, lightbox, analytics, collect email, optin, optin form, optin forms, double optin, list builder, email form, lead, leads, mailchimp, mailchimp form, mailchimp newsletter, mailchimp plugin, mailchimp signup, mailchimp signup forms, mailchimp signup form, mailchimp widget, mailchimp subscribe, constant contact, contact contact form, constant contact newsletter, constant contact plugin, constant contact signup, constant contact signup forms, constant contact signup form, constant contact widget, constant contact subscribe, aweber, aweber form, aweber forms, aweber signup form, aweber plugin
 Requires at least: 3.0.1
 Tested up to: 7.0
-Stable tag: 3.4.3
+Stable tag: 3.4.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -162,6 +162,10 @@ Why people use AWeber
 7. Another example from a user site
 
 == Changelog ==
+
+= 3.4.4 - Dec 8, 2026 =
+* WooCommerce: marketing consent box on the block checkout, under the email field (WooCommerce 8.6+)
+* WooCommerce: the consent checkbox text setting (default "Email me news and offers") now also applies to the block checkout
 
 = 3.4.3 - Dec 2, 2026 =
 * Security: the plugin now sends its MailMunch login token in a request header, never in a web address

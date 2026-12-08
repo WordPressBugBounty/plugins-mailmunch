@@ -15,6 +15,16 @@ class Mailmunch_Woocommerce {
     return '_' . MAILMUNCH_PREFIX . '_marketing_consent_at';
   }
 
+  /** @return string ID of the consent checkbox shown on the block checkout, under the email field (brand-prefixed). */
+  public function consent_field_id() {
+    return MAILMUNCH_PREFIX . '/marketing-consent';
+  }
+
+  /** @return string Meta key where WooCommerce saves the block checkout checkbox answer ('1' or '0'). */
+  public function consent_field_meta_key() {
+    return '_wc_other/' . $this->consent_field_id();
+  }
+
   protected $api;
   protected $plugin_name;
   protected $prefix;
@@ -76,6 +86,14 @@ class Mailmunch_Woocommerce {
     if ( $this->show_consent_on_registration() ) {
       $loader->add_action( 'woocommerce_register_form', $this, 'render_consent_checkbox' );
     }
+    // Block checkout: the box is a WooCommerce "additional checkout field" under the email field.
+    $loader->add_action( 'woocommerce_init', $this, 'register_block_checkout_field' );
+    $loader->add_filter( 'woocommerce_get_default_value_for_' . $this->consent_field_id(), $this, 'block_consent_default', 10, 3 );
+    $loader->add_action( 'woocommerce_set_additional_field_value', $this, 'save_block_checkout_consent', 10, 4 );
+    // Remember what the box showed when the page loaded; the Store API overwrites the customer's copy before Place order.
+    $loader->add_filter( 'render_block_woocommerce/checkout', $this, 'remember_block_box_on_render', 10, 1 );
+    // Place order: only now does the order's answer count as the shopper's decision for their account.
+    $loader->add_action( 'woocommerce_store_api_checkout_order_processed', $this, 'record_block_consent_on_account', 10, 1 );
     $loader->add_action( 'rest_api_init', $this, 'register_rest_routes' );
     $loader->add_action( 'user_new_form', $this, 'render_admin_user_consent', 10, 1 );
     $loader->add_action( 'edit_user_profile', $this, 'render_admin_user_consent_profile', 10, 1 );
@@ -340,13 +358,17 @@ class Mailmunch_Woocommerce {
     return $placement;
   }
 
-  protected function consent_label() {
-    $label = get_option( $this->prefix . 'woo_consent_label', '' );
+  /**
+   * Label for the consent checkbox on the classic checkout, block checkout and registration form.
+   * Uses the merchant's Checkbox text setting, or the default when it is empty.
+   */
+  public function consent_label() {
+    $label = trim( (string) get_option( $this->prefix . 'woo_consent_label', '' ) );
     return $label !== '' ? $label : $this->default_consent_label();
   }
 
   protected function default_consent_label() {
-    return __( 'Subscribe to our marketing emails', MAILMUNCH_TEXT_DOMAIN );
+    return __( 'Email me news and offers', MAILMUNCH_TEXT_DOMAIN );
   }
 
   protected function show_consent_on_registration() {
@@ -360,10 +382,15 @@ class Mailmunch_Woocommerce {
   /**
    * Checked state for the storefront checkbox: stored answer wins when present,
    * otherwise the default-checked setting (unchecked unless the merchant opted in).
+   *
+   * @param int|null $user_id Customer to check; null means the logged-in user (if any).
    */
-  protected function consent_checkbox_should_be_checked() {
-    if ( is_user_logged_in() ) {
-      $meta = get_user_meta( get_current_user_id(), $this->consent_meta_key(), true );
+  protected function consent_checkbox_should_be_checked( $user_id = null ) {
+    if ( $user_id === null ) {
+      $user_id = get_current_user_id();
+    }
+    if ( $user_id > 0 ) {
+      $meta = get_user_meta( $user_id, $this->consent_meta_key(), true );
       if ( $meta === 'yes' || $meta === 'no' ) {
         return $meta === 'yes';
       }
@@ -389,6 +416,7 @@ class Mailmunch_Woocommerce {
     }
     update_option( $this->prefix . 'woo_consent_placement', $placement );
 
+    // Blank means "use the default", which consent_label() supplies.
     $label = isset( $_POST['woo_consent_label'] ) ? sanitize_text_field( wp_unslash( $_POST['woo_consent_label'] ) ) : '';
     update_option( $this->prefix . 'woo_consent_label', $label );
 
@@ -410,21 +438,22 @@ class Mailmunch_Woocommerce {
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Marketing consent settings saved.', MAILMUNCH_TEXT_DOMAIN ); ?></p></div>
       <?php endif; ?>
       <h2><?php esc_html_e( 'Marketing consent', MAILMUNCH_TEXT_DOMAIN ); ?></h2>
-      <p><?php esc_html_e( 'These options apply to the classic WooCommerce checkout. The Checkout block does not support custom checkbox placement.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
+      <p><?php esc_html_e( 'On the block checkout, the box always appears under the email field.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
       <form method="post">
         <?php wp_nonce_field( MAILMUNCH_PREFIX . '_woo_consent_settings', MAILMUNCH_PREFIX . '_woo_consent_nonce' ); ?>
         <table class="form-table" role="presentation">
           <tr>
             <th scope="row">
-              <label for="woo_consent_label"><?php esc_html_e( 'Checkbox label', MAILMUNCH_TEXT_DOMAIN ); ?></label>
+              <label for="woo_consent_label"><?php esc_html_e( 'Checkbox text', MAILMUNCH_TEXT_DOMAIN ); ?></label>
             </th>
             <td>
               <input type="text" class="regular-text" name="woo_consent_label" id="woo_consent_label" value="<?php echo esc_attr( get_option( $this->prefix . 'woo_consent_label', '' ) ); ?>" placeholder="<?php echo esc_attr( $this->default_consent_label() ); ?>" />
+              <p class="description"><?php esc_html_e( 'Applies to the classic checkout, the block checkout and the registration form.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
             </td>
           </tr>
           <tr>
             <th scope="row">
-              <label for="woo_consent_placement"><?php esc_html_e( 'Checkout placement', MAILMUNCH_TEXT_DOMAIN ); ?></label>
+              <label for="woo_consent_placement"><?php esc_html_e( 'Checkout placement (classic checkout only)', MAILMUNCH_TEXT_DOMAIN ); ?></label>
             </th>
             <td>
               <select name="woo_consent_placement" id="woo_consent_placement">
@@ -432,6 +461,7 @@ class Mailmunch_Woocommerce {
                   <option value="<?php echo esc_attr( $hook ); ?>" <?php selected( $placement, $hook ); ?>><?php echo esc_html( $label ); ?></option>
                 <?php endforeach; ?>
               </select>
+              <p class="description"><?php esc_html_e( 'Applies to the classic checkout only.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
             </td>
           </tr>
           <tr>
@@ -443,6 +473,7 @@ class Mailmunch_Woocommerce {
                 <option value="yes" <?php selected( $show_on_registration, 'yes' ); ?>><?php esc_html_e( 'Yes', MAILMUNCH_TEXT_DOMAIN ); ?></option>
                 <option value="no" <?php selected( $show_on_registration, 'no' ); ?>><?php esc_html_e( 'No', MAILMUNCH_TEXT_DOMAIN ); ?></option>
               </select>
+              <p class="description"><?php esc_html_e( 'Applies to the registration form.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
             </td>
           </tr>
           <tr>
@@ -454,6 +485,7 @@ class Mailmunch_Woocommerce {
                 <option value="no" <?php selected( $default_checked, 'no' ); ?>><?php esc_html_e( 'Unchecked', MAILMUNCH_TEXT_DOMAIN ); ?></option>
                 <option value="yes" <?php selected( $default_checked, 'yes' ); ?>><?php esc_html_e( 'Checked', MAILMUNCH_TEXT_DOMAIN ); ?></option>
               </select>
+              <p class="description"><?php esc_html_e( 'Applies to the classic checkout, the block checkout and the registration form. A customer\'s saved answer always wins.', MAILMUNCH_TEXT_DOMAIN ); ?></p>
             </td>
           </tr>
         </table>
@@ -521,7 +553,7 @@ class Mailmunch_Woocommerce {
     if ( null === $decision ) {
       return;
     }
-    update_user_meta( $user_id, $this->consent_meta_key(), $decision );
+    $this->set_user_consent( $user_id, $decision === 'yes' );
     update_user_meta( $user_id, $this->consent_at_meta_key(), gmdate( 'c' ) );
   }
   /**
@@ -547,6 +579,199 @@ class Mailmunch_Woocommerce {
       && sanitize_text_field( wp_unslash( $_POST[ MAILMUNCH_PREFIX . '_marketing_consent_was' ] ) ) === 'yes';
   }
 
+  /**
+   * Save a customer's consent answer in both places: our own meta and WooCommerce's block checkout
+   * meta. Keeping both in sync means the block checkout always pre-fills the customer's latest answer.
+   */
+  protected function set_user_consent( $user_id, $consent ) {
+    $user_id = absint( $user_id );
+    if ( $user_id <= 0 ) {
+      return;
+    }
+    update_user_meta( $user_id, $this->consent_meta_key(), $consent ? 'yes' : 'no' );
+    update_user_meta( $user_id, $this->consent_field_meta_key(), $consent ? '1' : '0' );
+  }
+
+  /**
+   * True when this WooCommerce can add fields to the block checkout (Additional Checkout Fields API, WC 8.6+).
+   * Older versions get no box on the block checkout; the classic checkout box is unaffected.
+   */
+  protected function block_checkout_fields_supported() {
+    return function_exists( 'woocommerce_register_additional_checkout_field' );
+  }
+
+  /**
+   * Block checkout: a checkbox in the contact section, under the email field.
+   */
+  public function register_block_checkout_field() {
+    if ( ! $this->block_checkout_fields_supported() ) {
+      return;
+    }
+    woocommerce_register_additional_checkout_field( array(
+      'id' => $this->consent_field_id(),
+      'label' => $this->consent_label(),
+      'location' => 'contact',
+      'type' => 'checkbox',
+      'required' => false,
+      // A marketing preference, not order information: keep it off the thank-you page and emails.
+      'show_in_order_confirmation' => false,
+    ) );
+  }
+
+  /**
+   * Starting state of the block checkout box: the saved answer if there is one, else the default setting.
+   * Returns '1' (ticked) or '0' (unticked), the format WooCommerce expects.
+   */
+  public function block_consent_default( $value, $group, $wc_object ) {
+    if ( $value !== null ) {
+      return $value;
+    }
+    $user_id = 0;
+    if ( $wc_object instanceof WC_Customer ) {
+      $user_id = $wc_object->get_id();
+    } elseif ( $wc_object instanceof WC_Order ) {
+      // If the order already has the buyer's answer, show that (not the default) on the admin order screen.
+      $order_consent = $wc_object->get_meta( $this->consent_meta_key() );
+      if ( $order_consent === 'yes' || $order_consent === 'no' ) {
+        return $order_consent === 'yes' ? '1' : '0';
+      }
+      $user_id = $wc_object->get_customer_id();
+    }
+    return $this->consent_checkbox_should_be_checked( absint( $user_id ) ) ? '1' : '0';
+  }
+
+  /**
+   * Save the block checkout answer as yes/no on the order, the same way the classic checkout does,
+   * so it is sent to MailMunch with the order. The account is updated later, by
+   * record_block_consent_on_account(), once the shopper places the order.
+   */
+  public function save_block_checkout_consent( $key, $value, $group, $wc_object ) {
+    if ( $key !== $this->consent_field_id() ) {
+      return;
+    }
+    // The admin order screen posts every checkout field back on each Update. That is the merchant saving
+    // the order, not the shopper deciding, so leave the recorded answer and its time alone.
+    if ( doing_action( 'woocommerce_process_shop_order_meta' ) ) {
+      return;
+    }
+    $consent = filter_var( $value, FILTER_VALIDATE_BOOLEAN );
+    if ( $wc_object instanceof WC_Order ) {
+      // This also runs for a draft order while the shopper is still on the form (the Store API saves the draft
+      // as the form changes, e.g. after a failed payment), so only the order is written here.
+      $wc_object->update_meta_data( $this->consent_meta_key(), $consent ? 'yes' : 'no' );
+      $wc_object->update_meta_data( $this->consent_at_meta_key(), gmdate( 'c' ) );
+    } elseif ( $wc_object instanceof WC_Customer && ! $this->is_rest_request() ) {
+      // Customer changed it in My Account. Skipped during checkout, so the answer only saves on Place order.
+      // This action runs before WooCommerce stores the new value, so the customer's copy is still what the box showed.
+      $this->save_block_decision_for_user( $wc_object->get_id(), $consent, $this->block_box_shown( $wc_object->get_id() ) );
+    }
+  }
+
+  /**
+   * Same rule as the classic checkout (MM-3600): ticked = yes; unticked = no only if the box was
+   * shown ticked; leaving an unticked box unticked changes nothing.
+   *
+   * @param bool $was_ticked Whether the box was ticked when the shopper saw it.
+   */
+  protected function save_block_decision_for_user( $user_id, $consent, $was_ticked ) {
+    $user_id = absint( $user_id );
+    if ( $user_id <= 0 ) {
+      return;
+    }
+    if ( ! $consent && ! $was_ticked ) {
+      return;
+    }
+    $this->set_user_consent( $user_id, $consent );
+    update_user_meta( $user_id, $this->consent_at_meta_key(), gmdate( 'c' ) );
+  }
+
+  /**
+   * Whether the block checkout box shows ticked for this customer right now, worked out the way WooCommerce
+   * does: its own saved copy of the field wins (a saved '0' included), else our default (block_consent_default).
+   */
+  protected function block_box_shown( $user_id ) {
+    $stored = get_user_meta( absint( $user_id ), $this->consent_field_meta_key(), true );
+    if ( $stored || '0' === $stored ) {
+      return '1' === $stored;
+    }
+    return $this->consent_checkbox_should_be_checked( absint( $user_id ) );
+  }
+
+  /**
+   * Whether the box was ticked when the shopper saw it at checkout. The block checkout saves the box on the
+   * customer while the form is being filled in, before Place order, so by now the customer's copy can already
+   * hold the new answer. Use what the page showed when it loaded; without that, what the box would show now.
+   */
+  protected function block_box_was_ticked_at_checkout( $user_id ) {
+    $shown = $this->shown_block_box( $user_id );
+    return null !== $shown ? $shown : $this->block_box_shown( $user_id );
+  }
+
+  /**
+   * render_block filter for the Checkout block: note what our box shows a signed-in shopper on this page load.
+   */
+  public function remember_block_box_on_render( $block_content ) {
+    $user_id = get_current_user_id();
+    if ( $user_id > 0 && $this->block_checkout_fields_supported() ) {
+      $this->remember_shown_block_box( $user_id, $this->block_box_shown( $user_id ) );
+    }
+    return $block_content;
+  }
+
+  protected function shown_block_box_session_key() {
+    return MAILMUNCH_PREFIX . '_consent_box_shown';
+  }
+
+  protected function remember_shown_block_box( $user_id, $ticked ) {
+    if ( function_exists( 'WC' ) && WC()->session ) {
+      WC()->session->set( $this->shown_block_box_session_key(), array( 'user_id' => absint( $user_id ), 'ticked' => (bool) $ticked ) );
+    }
+  }
+
+  /** @return bool|null What the box showed this customer when the checkout page loaded, or null when not known. */
+  protected function shown_block_box( $user_id ) {
+    if ( ! function_exists( 'WC' ) || ! WC()->session ) {
+      return null;
+    }
+    $shown = WC()->session->get( $this->shown_block_box_session_key() );
+    if ( ! is_array( $shown ) || ! isset( $shown['user_id'], $shown['ticked'] ) || absint( $shown['user_id'] ) !== absint( $user_id ) ) {
+      return null;
+    }
+    return (bool) $shown['ticked'];
+  }
+
+  /**
+   * Place order on the block checkout: apply the order's answer to a signed-in buyer's account (MM-3600 rule).
+   *
+   * This runs before payment. If the payment fails, the shopper stays on the form and the box still shows the
+   * answer just placed, so that answer replaces the page-load note: unticking it on the retry is then an opt-out.
+   *
+   * @param WC_Order $order The order just placed through the Store API.
+   */
+  public function record_block_consent_on_account( $order ) {
+    if ( $order instanceof WC_Order ) {
+      $answer = $order->get_meta( $this->consent_meta_key() );
+      $user_id = absint( $order->get_customer_id() );
+      if ( $user_id > 0 && ( $answer === 'yes' || $answer === 'no' ) ) {
+        $this->save_block_decision_for_user( $user_id, $answer === 'yes', $this->block_box_was_ticked_at_checkout( $user_id ) );
+        $this->remember_shown_block_box( $user_id, $answer === 'yes' );
+        return;
+      }
+    }
+    $this->forget_shown_block_box();
+  }
+
+  /** Drop the page-load note when an order is placed with no answer to carry forward (a guest, or no box). */
+  public function forget_shown_block_box() {
+    if ( function_exists( 'WC' ) && WC()->session ) {
+      WC()->session->set( $this->shown_block_box_session_key(), null );
+    }
+  }
+
+  protected function is_rest_request() {
+    return defined( 'REST_REQUEST' ) && REST_REQUEST;
+  }
+
   public function save_checkout_consent( $order_id, $data ) {
     $order = wc_get_order( $order_id );
     if ( ! $order ) {
@@ -555,12 +780,11 @@ class Mailmunch_Woocommerce {
 
     $user_id = $order->get_customer_id();
 
-    // The consent checkbox only renders on the *classic* checkout (placement is
-    // configurable). The block checkout — the WooCommerce default since 8.3 —
-    // still fires this hook but never renders the field, and an unticked checkbox
-    // is simply absent from $_POST. Writing the posted value unconditionally
-    // would therefore revoke consent on every order. Only record a decision when
-    // the customer was actually shown the field.
+    // Classic checkout only: the block checkout does not fire this hook; its box is
+    // saved by save_block_checkout_consent(). An unticked checkbox is simply absent
+    // from $_POST, and the box may be missing altogether (e.g. a theme that drops the
+    // placement hook), so writing the posted value unconditionally could revoke consent.
+    // Only record a decision when the customer was actually shown the field.
     if ( ! $this->consent_field_was_posted() ) {
       // Carry the account-level answer onto the order for reporting, but change nothing.
       if ( $user_id > 0 && ! $order->meta_exists( $this->consent_meta_key() ) ) {
@@ -577,7 +801,7 @@ class Mailmunch_Woocommerce {
     $order->save();
     $decision = $this->posted_consent_decision();
     if ( $user_id > 0 && null !== $decision ) {
-      update_user_meta( $user_id, $this->consent_meta_key(), $decision );
+      $this->set_user_consent( $user_id, $decision === 'yes' );
       update_user_meta( $user_id, $this->consent_at_meta_key(), gmdate( 'c' ) );
     }
   }
@@ -1758,7 +1982,7 @@ class Mailmunch_Woocommerce {
     }
     $customer->save();
 
-    update_user_meta( $customer_id, $this->consent_meta_key(), $marketing_consent ? 'yes' : 'no' );
+    $this->set_user_consent( $customer_id, $marketing_consent );
 
     return array(
       'success' => true,

@@ -61,3 +61,5 @@ delete_option( $prefix . 'woo_webhook_ids' );
 delete_site_option( $prefix . 'auto_updates_seeded' );
 
 delete_metadata( 'user', 0, '_' . $prefix . 'marketing_consent', '', true );
+// The block checkout's copy of the same answer, saved by WooCommerce under the checkout field's ID.
+delete_metadata( 'user', 0, '_wc_other/mailmunch/marketing-consent', '', true );
